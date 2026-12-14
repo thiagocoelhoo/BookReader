@@ -1,0 +1,32 @@
+{
+  "name": "bookreader",
+  "desktopName": "app.livo.Reader.desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Leitor 3D de PDF, EPUB, CBZ e CBR",
+  "main": "desktop/main.cjs",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "desktop:dev": "electron . --dev",
+    "desktop:start": "npm run build && electron .",
+    "desktop:pack": "npm run build && electron-builder --dir",
+    "desktop:dist": "npm run build && electron-builder",
+    "test": "node --test test/*.test.js",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@zip.js/zip.js": "^2.27.0",
+    "node-unrar-js": "^2.0.2",
+    "pdfjs-dist": "^6.5.438",
+    "three": "^0.183.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "vite": "^7.3.1"
+  }
+}

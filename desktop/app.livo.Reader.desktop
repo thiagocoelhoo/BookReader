@@ -1,0 +1,16 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=BookReader
+GenericName=Leitor de livros
+Comment=Leitor 3D de PDF, EPUB, CBZ e CBR
+TryExec=/home/thiago/Desktop/book_reader/release/linux-unpacked/bookreader
+Exec=/home/thiago/Desktop/book_reader/release/linux-unpacked/bookreader --class=app.livo.Reader %F
+Icon=bookreader
+Path=/home/thiago/Desktop/book_reader
+Terminal=false
+Categories=Office;Viewer;
+Keywords=livros;leitura;PDF;EPUB;CBZ;CBR;quadrinhos;reader;
+MimeType=application/pdf;application/epub+zip;application/vnd.comicbook+zip;application/vnd.comicbook-rar;application/x-cbz;application/x-cbr;
+StartupNotify=true
+StartupWMClass=app.livo.Reader

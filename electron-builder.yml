@@ -1,0 +1,53 @@
+appId: local.entrepaginas.reader
+productName: BookReader
+copyright: BookReader
+asar: true
+npmRebuild: false
+directories:
+  output: release
+files:
+  - dist/**/*
+  - desktop/**/*
+  - package.json
+fileAssociations:
+  - ext: epub
+    name: EPUB
+    role: Viewer
+    mimeType: application/epub+zip
+  - ext: pdf
+    name: PDF
+    role: Viewer
+    mimeType: application/pdf
+  - ext: cbz
+    name: Quadrinhos CBZ
+    role: Viewer
+    mimeType: application/vnd.comicbook+zip
+  - ext: cbr
+    name: Quadrinhos CBR
+    role: Viewer
+    mimeType: application/vnd.comicbook-rar
+linux:
+  icon: desktop/icon.png
+  target:
+    - AppImage
+  category: Office
+  executableName: bookreader
+  syncDesktopName: true
+  desktop:
+    entry:
+      Name: BookReader
+      StartupWMClass: app.livo.Reader
+      Comment: Leitor de PDF, EPUB, CBZ e CBR
+win:
+  icon: desktop/icon.png
+  target:
+    - nsis
+mac:
+  icon: desktop/icon.png
+  target:
+    - dmg
+  category: public.app-category.books
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true

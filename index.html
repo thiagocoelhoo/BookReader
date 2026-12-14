@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#d8d2c7" />
+    <title>BookReader</title>
+    <link rel="icon" type="image/svg+xml" href="/desktop/icon.svg" />
+  </head>
+  <body class="library-visible">
+    <header id="window-titlebar" hidden aria-label="Barra de título do BookReader">
+      <div class="window-titlebar-left"><img src="/desktop/icon.svg" width="20" height="20" alt="" draggable="false" /><button id="window-menu" type="button" aria-label="Menu do aplicativo" title="Menu"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></div>
+      <span id="window-title">BookReader</span><div class="window-titlebar-actions"><button id="window-minimize" type="button" title="Minimizar" aria-label="Minimizar janela"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M3 11h10"/></svg></button><button id="window-maximize" type="button" title="Maximizar" aria-label="Maximizar janela"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9"/></svg></button><button id="window-close" type="button" title="Fechar" aria-label="Fechar janela"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>
+    </header>
+    <main id="scene" aria-label="Livro 3D. Setas para folhear. WASD ou botão do meio e arraste desloca a câmera; botão direito ou Shift e arraste muda o ângulo. R centraliza. Arraste um PDF, EPUB, CBZ ou CBR ou pressione Control O para abrir." tabindex="0"></main>
+    <div id="postit-controls" aria-label="Ações dos comentários"></div>
+    <aside id="comment-popover" role="tooltip" hidden><div id="comment-popover-content"></div></aside>
+    <aside id="appearance" aria-label="Configurações">
+      <button id="settings-toggle" type="button" aria-label="Abrir configurações" aria-expanded="false" aria-controls="settings-panel" title="Configurações (P)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+      </button>
+      <section id="settings-panel" aria-labelledby="settings-title" hidden>
+        <div class="settings-sidebar-heading">
+          <header><h1 id="settings-title">Configurações da biblioteca</h1><button id="settings-close" type="button" aria-label="Recolher configurações">×</button></header>
+          <label class="settings-search"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="settings-search" type="search" placeholder="Buscar configurações…" aria-label="Buscar seções e opções de configuração" autocomplete="off" maxlength="160" /></label>
+          <div class="settings-section-actions"><button id="settings-expand-all" type="button">Expandir seções</button><button id="settings-collapse-all" type="button">Recolher seções</button></div>
+          <p id="settings-search-status" role="status" hidden></p>
+        </div>
+        <div id="settings-scroll" class="settings-scroll">
+        <details class="settings-section" data-settings-section="navigation" data-settings-scope="reader" data-settings-keywords="zoom câmera camera modo visualização pagina única dupla" open><summary>Leitura e câmera</summary><div class="settings-section-content">
+        <button id="open-page-jump" class="open-page-jump" type="button">Ir para a página… <kbd>G</kbd></button>
+        <label class="setting-row" for="reader-view-mode"><span>Visualização</span><select id="reader-view-mode"><option value="spread">Duas páginas</option><option value="single">Página única</option></select></label>
+        <div class="settings-actions"><button id="reset-camera" type="button">Centralizar câmera</button></div>
+        </div></details>
+        <details id="epub-typography" class="settings-section" data-settings-section="epub" data-settings-scope="reader" data-settings-format="epub" data-settings-keywords="fonte tipografia tamanho espaçamento margens epub alinhamento" hidden><summary>Fontes e página · EPUB</summary><div class="settings-section-content">
+          <label class="setting-row" for="epub-font"><span>Fonte</span><select id="epub-font" data-epub-setting="font"><option value="georgia">Georgia</option><option value="serif">Serif clássica</option><option value="sans">Sem serifa</option><option value="system">Sistema</option><option value="mono">Monoespaçada</option></select></label>
+          <label class="setting-row" for="epub-size"><span>Tamanho da fonte</span><output for="epub-size"></output></label><input id="epub-size" data-epub-setting="size" type="range" min="18" max="48" step="1" />
+          <label class="setting-row" for="epub-line"><span>Entrelinhas</span><output for="epub-line"></output></label><input id="epub-line" data-epub-setting="lineHeight" type="range" min="1.1" max="2.2" step="0.05" />
+          <label class="setting-row" for="epub-gap"><span>Espaço após parágrafos</span><output for="epub-gap"></output></label><input id="epub-gap" data-epub-setting="paragraphGap" type="range" min="0" max="48" step="2" />
+          <label class="setting-row" for="epub-margin-x"><span>Margens laterais</span><output for="epub-margin-x"></output></label><input id="epub-margin-x" data-epub-setting="marginX" type="range" min="30" max="180" step="2" />
+          <label class="setting-row" for="epub-margin-y"><span>Margens verticais</span><output for="epub-margin-y"></output></label><input id="epub-margin-y" data-epub-setting="marginY" type="range" min="30" max="180" step="2" />
+          <label class="setting-row" for="epub-align"><span>Alinhamento</span><select id="epub-align" data-epub-setting="align"><option value="left">À esquerda</option><option value="center">Centralizado</option><option value="right">À direita</option></select></label>
+          <div class="settings-actions"><button id="epub-apply" type="button">Aplicar tipografia</button><button id="epub-reset" type="button">Padrão</button></div>
+          <p>Aplicar repagina o livro e mantém o trecho aproximado da leitura. Marcações ficam guardadas por configuração de tipografia e reaparecem ao restaurá-la. Favoritos numéricos podem mudar de trecho. Medidas em px da página lógica, independentes do zoom. Fontes dependem das disponíveis no sistema.</p>
+        </div></details>
+        <details class="settings-section" data-settings-section="background" data-settings-keywords="aparência ambiente cor fundo biblioteca" open><summary>Fundo</summary><div class="settings-section-content">
+        <label class="setting-row" for="background-color"><span>Cor do fundo</span><app-color-picker id="background-color" value="#d8d2c7" aria-label="Cor do fundo"></app-color-picker></label>
+        </div></details>
+        <details class="settings-section" data-settings-section="transparency" data-settings-scope="reader" data-settings-desktop data-settings-keywords="janela transparência transparente opacidade desktop atrás fundo" hidden><summary>Transparência da janela</summary><div class="settings-section-content">
+          <label class="setting-row" for="window-transparent"><span>Fundo transparente</span><input id="window-transparent" type="checkbox" /></label>
+          <label class="setting-row" for="window-background-opacity"><span>Opacidade do fundo</span><output id="window-background-opacity-value" for="window-background-opacity">0%</output></label>
+          <input id="window-background-opacity" type="range" min="0" max="100" step="5" value="0" disabled />
+          <p>Somente o fundo da leitura fica transparente. Livro e controles mantêm seus materiais e opacidade. Em 0%, a mesa fica invisível sem apagar sua textura. Requer suporte do compositor; o resultado pode variar no Linux/Wayland.</p>
+        </div></details>
+        <details class="settings-section" data-settings-section="table" data-settings-scope="reader" data-settings-keywords="superfície madeira linho imagem upload"><summary>Mesa de leitura</summary><div class="settings-section-content">
+        <label class="setting-row" for="table-texture-enabled"><span>Textura da mesa</span><input id="table-texture-enabled" type="checkbox" /></label>
+        <div id="table-texture-options" aria-label="Textura da mesa de leitura">
+          <div id="table-texture-presets" role="group" aria-label="Escolher textura"><button type="button" data-table-texture="wood" aria-pressed="true"><img alt="" /><span>Madeira</span></button><button type="button" data-table-texture="linen" aria-pressed="false"><img alt="" /><span>Linho</span></button><button type="button" data-table-texture="paper" aria-pressed="false"><img alt="" /><span>Papel</span></button><button type="button" data-table-texture="custom" aria-pressed="false" disabled><img id="table-custom-preview" alt="" /><span>Sua imagem</span></button></div>
+          <div class="table-texture-actions"><button id="table-texture-upload" type="button">Carregar imagem</button><button id="table-texture-remove" type="button" disabled>Remover imagem</button></div>
+          <input id="table-texture-file" type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden />
+          <label class="setting-row" for="table-texture-scale"><span>Escala da textura</span><output id="table-texture-scale-value" for="table-texture-scale">100%</output></label><input id="table-texture-scale" type="range" min="25" max="300" step="5" value="100" />
+          <p id="table-texture-status" role="status">Apenas na mesa de leitura. PNG, JPEG ou WebP; até 25 MB.</p>
+        </div>
+        </div></details>
+        <details id="page-paper-options" class="settings-section" data-settings-section="paper" data-settings-scope="reader" data-settings-keywords="papel material brilho reflexo specular roughness normal map multiply fibras reciclado"><summary>Material das páginas</summary><div class="settings-section-content">
+          <label class="setting-row" for="page-paper-texture"><span>Textura</span><select id="page-paper-texture"><option value="smooth">Liso</option><option value="fine">Papel fino</option><option value="fiber">Fibras</option><option value="recycled">Reciclado</option></select></label>
+          <label class="setting-row" for="page-paper-color"><span>Tonalidade</span><app-color-picker id="page-paper-color" value="#ffffff" aria-label="Tonalidade do papel"></app-color-picker></label>
+          <label class="setting-row" for="page-paper-gloss"><span>Brilho</span><output id="page-paper-gloss-value" for="page-paper-gloss">7%</output></label><input id="page-paper-gloss" type="range" min="0" max="100" step="1" value="7" />
+          <label class="setting-row" for="page-paper-specular"><span>Influência no especular</span><output id="page-paper-specular-value" for="page-paper-specular">70%</output></label><input id="page-paper-specular" type="range" min="0" max="100" step="1" value="70" aria-describedby="page-paper-map-help" />
+          <label class="setting-row" for="page-paper-roughness"><span>Influência na rugosidade</span><output id="page-paper-roughness-value" for="page-paper-roughness">45%</output></label><input id="page-paper-roughness" type="range" min="0" max="100" step="1" value="45" aria-describedby="page-paper-map-help" />
+          <p id="page-paper-map-help">Quanto a imagem da página reduz o reflexo e aumenta a rugosidade nas áreas escuras. 0% desativa cada influência.</p>
+          <label class="setting-row" for="page-paper-grain"><span>Relevo do papel</span><output id="page-paper-grain-value" for="page-paper-grain">25%</output></label><input id="page-paper-grain" type="range" min="0" max="100" step="5" value="25" />
+          <label class="setting-row" for="page-paper-covers"><span>Aplicar também às capas</span><input id="page-paper-covers" type="checkbox" /></label><button id="page-paper-reset" type="button">Restaurar papel</button>
+          <p>A tonalidade e o relevo preservam o conteúdo das páginas.</p>
+        </div></details>
+        <details class="settings-section" data-settings-section="lighting" data-settings-scope="reader" data-settings-keywords="luz iluminação intensidade cor"><summary>Iluminação</summary><div class="settings-section-content">
+        <label class="setting-row" for="light-color"><span>Cor da iluminação</span><app-color-picker id="light-color" value="#fff4de" aria-label="Cor da iluminação"></app-color-picker></label>
+        <label class="setting-row" for="light-intensity"><span>Intensidade da luz</span><output id="intensity-value" for="light-intensity">100%</output></label>
+        <input id="light-intensity" type="range" min="25" max="200" step="5" value="100" aria-label="Intensidade da luz" />
+        </div></details>
+        <details class="settings-section" data-settings-section="annotations" data-settings-scope="reader" data-settings-keywords="comentários notas post-it ferramentas edição desenho pincel borracha toolbar"><summary>Anotações</summary><div class="settings-section-content">
+        <label class="setting-row" for="show-comments"><span>Mostrar comentários</span><input id="show-comments" type="checkbox" checked /></label>
+        <label class="setting-row" for="show-annotation-tools"><span>Mostrar ferramentas de edição</span><input id="show-annotation-tools" type="checkbox" checked /></label>
+        </div></details>
+        <details class="settings-section" data-settings-section="actions" data-settings-keywords="restaurar reset padrão"><summary>Restauração</summary><div class="settings-section-content">
+        <div class="settings-actions"><button id="reset-appearance" type="button">Restaurar fundo</button></div>
+        </div></details>
+        <details class="settings-section" data-settings-section="demo" data-settings-scope="library" data-settings-keywords="exemplo experimentar demonstração"><summary>Demonstração</summary><div class="settings-section-content">
+        <div class="settings-actions"><button id="library-demo" type="button">Abrir demonstração</button></div>
+        </div></details>
+        <details class="settings-section" data-settings-section="developer" data-settings-scope="reader" data-settings-keywords="inspeção debug diagnóstico malha wireframe fps"><summary>Desenvolvedor</summary><div class="settings-section-content"><label class="setting-row" for="wireframe"><span>Wireframe</span><input id="wireframe" type="checkbox" /></label>
+        <div class="settings-actions"><button id="toggle-dev" type="button">Diagnóstico <kbd>F2</kbd></button></div></div></details>
+        <details class="settings-section" data-settings-section="shortcuts" data-settings-scope="reader" data-settings-keywords="ajuda atalhos teclado mouse scroll zoom navegar"><summary>Atalhos e gestos</summary><div class="settings-section-content">
+        <p>G abre somente a busca por página. Cada toque inicia uma folha, mesmo com outras em movimento. Segure uma seta para folhear continuamente; ao soltar, as folhas já iniciadas terminam a virada.</p>
+        <p>Na página única, arraste para cima para avançar e para baixo para voltar; no modo duplo, o arraste continua horizontal. W/S deslocam a câmera para cima/baixo; A/D para esquerda/direita, sem girar. Scroll desloca verticalmente; Shift + scroll desloca horizontalmente. Ctrl/⌘ + scroll ajusta o zoom; Ctrl/⌘ + + aproxima e Ctrl/⌘ + − afasta (também no teclado numérico). Botão do meio + arraste desloca sem girar. Botão direito ou Shift + arraste muda o ângulo. R restaura a câmera.</p>
+        </div></details>
+        </div>
+      </section>
+    </aside>
+    <nav id="reading-actions" aria-label="Ferramentas de leitura">
+      <button id="open-library" type="button" title="Biblioteca" aria-label="Biblioteca">Biblioteca</button>
+      <button id="open-search" type="button" title="Buscar no texto (Ctrl+F)">Buscar</button>
+      <button id="toggle-bookmark" type="button" aria-label="Favoritar página" title="Favoritar página (B)" aria-pressed="false">Favoritar</button>
+      <button id="toggle-page-layout" type="button" aria-label="Ver página única" title="Ver página única" aria-pressed="false">Página única</button>
+      <button id="open-epub-typography" type="button" aria-label="Tipografia do EPUB" title="Fontes e página · EPUB" aria-controls="epub-typography" hidden>Tipografia</button>
+    </nav>
+    <section id="bookmark-pages" hidden aria-label="Favoritos das páginas abertas"></section>
+    <div id="postit-navigation" hidden><button id="postit-previous" type="button" aria-label="Post-its anteriores">←</button><span id="postit-position"></span><button id="postit-next" type="button" aria-label="Próximos post-its">→</button></div>
+    <div id="annotation-tools" aria-label="Marcação de páginas">
+      <button id="annotation-toggle" type="button" aria-label="Ferramentas de edição" title="Ferramentas de edição" aria-expanded="true" aria-controls="annotation-panel">Editar</button>
+      <div id="annotation-panel" hidden>
+        <div class="tool-row">
+          <button type="button" data-reading-tool="read" aria-pressed="true">Ler</button>
+          <button type="button" data-reading-tool="select" aria-pressed="false">Selecionar texto (T)</button>
+          <button type="button" data-reading-tool="draw" aria-pressed="false">Desenhar (L)</button>
+          <button type="button" data-reading-tool="erase" aria-pressed="false">Borracha (E)</button>
+          <button type="button" data-reading-tool="underline" aria-pressed="false">Sublinhar (U)</button>
+          <button type="button" data-reading-tool="highlight" aria-pressed="false">Marca-texto (H)</button>
+          <button type="button" data-reading-tool="note" aria-pressed="false">Comentar (N)</button>
+          <button id="add-page-note" type="button" aria-label="Comentário da página" title="Comentário da página">Comentário</button>
+          <div id="annotation-colors" role="group" aria-label="Cor da anotação"><button type="button" class="color-swatch" data-color="#d8ac25" aria-label="Dourado" title="Dourado" aria-pressed="true"></button><button type="button" class="color-swatch" data-color="#2983c0" aria-label="Azul" title="Azul" aria-pressed="false"></button><button type="button" class="color-swatch" data-color="#d65b83" aria-label="Rosa" title="Rosa" aria-pressed="false"></button><button type="button" class="color-swatch" data-color="#3b996d" aria-label="Verde" title="Verde" aria-pressed="false"></button></div>
+          <button id="annotation-undo" type="button" title="Desfazer (Ctrl+Z)" disabled>Desfazer</button>
+          <button id="annotation-redo" type="button" title="Refazer (Ctrl+Y / Ctrl+Shift+Z)" disabled>Refazer</button>
+          <button id="annotation-close" type="button" aria-label="Recolher ferramentas de edição" title="Recolher ferramentas">×</button>
+        </div>
+        <p id="annotation-hint">Arraste a folha para virar.</p>
+      </div>
+    </div>
+    <section id="brush-options" role="dialog" aria-labelledby="brush-options-title" hidden>
+          <header><span id="brush-options-title">Opções do pincel</span><button id="brush-options-close" type="button" aria-label="Fechar opções avançadas" title="Fechar opções avançadas">×</button></header>
+          <label class="brush-color" data-brush-option="color">Cor<app-color-picker id="annotation-custom-color" value="#d8ac25" aria-label="Cor da anotação"></app-color-picker></label>
+          <label data-brush-option="draw">Tamanho do pincel <output id="brush-size-value" for="brush-size">5 px</output><input id="brush-size" type="range" min="1" max="80" step="1" value="5" /></label>
+          <label data-brush-option="draw">Opacidade <output id="brush-opacity-value" for="brush-opacity">100%</output><input id="brush-opacity" type="range" min="1" max="100" step="1" value="100" /></label>
+          <label data-brush-option="draw">Textura<select id="brush-texture"><option value="solid">Liso</option><option value="pencil">Lápis</option><option value="chalk">Giz</option></select></label>
+          <label data-brush-option="draw">Suavidade <output id="brush-softness-value" for="brush-softness">0%</output><input id="brush-softness" type="range" min="0" max="100" step="1" value="0" /></label>
+          <label data-brush-option="erase" hidden>Tamanho da borracha <output id="eraser-size-value" for="eraser-size">32 px</output><input id="eraser-size" type="range" min="2" max="112" step="1" value="32" /></label>
+    </section>
+    <div id="brush-cursor" hidden aria-hidden="true"></div>
+    <aside id="search-dialog" class="reader-dialog search-sidebar" aria-labelledby="search-title" hidden>
+      <header><h1 id="search-title">Buscar no livro</h1><button id="search-close" type="button" aria-label="Fechar busca">×</button></header>
+      <form id="search-form"><label for="search-query">Texto a procurar</label><div class="page-jump"><input id="search-query" type="search" required maxlength="200" autocomplete="off" /><button type="submit">Buscar</button></div></form>
+      <p id="search-help"></p><p id="search-status" role="status"></p><button id="search-cancel" type="button" hidden>Cancelar busca</button><div id="search-results"></div>
+    </aside>
+    <div id="search-navigation" hidden><button id="search-previous" type="button" aria-label="Resultado anterior">←</button><span id="search-position"></span><button id="search-next" type="button" aria-label="Próximo resultado">→</button><button id="search-clear" type="button" aria-label="Limpar busca">×</button></div>
+    <dialog id="note-editor" class="reader-dialog" aria-labelledby="note-editor-title">
+      <header><h1 id="note-editor-title">Comentário</h1><button id="note-editor-close" type="button" aria-label="Cancelar comentário">×</button></header>
+      <blockquote id="note-quote"></blockquote><form id="note-form"><label for="note-text">Seu comentário</label><textarea id="note-text" required maxlength="4000" rows="5"></textarea><button type="submit">Salvar comentário</button></form>
+      <button id="delete-note" type="button">Excluir anotação</button>
+      <p>Salvo neste navegador, por arquivo. Ctrl+Enter também salva.</p>
+    </dialog>
+    <section id="text-selection" hidden aria-label="Texto selecionado"><header>Texto selecionado<button id="selection-close" type="button" aria-label="Fechar seleção">×</button></header><textarea id="selected-text" rows="4" readonly aria-label="Texto selecionado para copiar"></textarea><div><button id="selection-copy" type="button">Copiar</button><button id="selection-underline" type="button">Sublinhar</button><button id="selection-highlight" type="button">Destacar</button><button id="selection-note" type="button">Comentar</button></div></section>
+    <aside id="dev-card" hidden aria-label="Informações do desenvolvedor"><header>Inspeção <kbd>F2</kbd></header><pre id="dev-stats"></pre><p>640 triângulos / face · 1.280 / folha<br>369 vértices / face · cache máximo: 20 páginas</p><label><input id="dev-wireframe" type="checkbox" /> Wireframe</label></aside>
+    <section id="library" aria-label="Biblioteca">
+      <header><h1>Biblioteca</h1><div class="library-actions"><button id="library-resume" type="button" hidden>Voltar à leitura</button></div></header>
+      <div class="library-toolbar" role="group" aria-label="Busca e opções da biblioteca">
+        <div class="library-search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="library-search" type="search" placeholder="Buscar livros e pastas" aria-label="Buscar livros e pastas na biblioteca" autocomplete="off" maxlength="200" /></div>
+        <div class="library-sort"><label for="library-sort">Ordenar</label><select id="library-sort"><option value="recent">Leitura recente</option><option value="name-asc">Nome · A–Z</option><option value="name-desc">Nome · Z–A</option><option value="added-desc">Importados recentemente</option><option value="added-asc">Importados há mais tempo</option><option value="progress-desc">Maior progresso</option><option value="progress-asc">Menor progresso</option><option value="pages-asc">Menos páginas</option><option value="pages-desc">Mais páginas</option><option value="favorites">Mais favoritos</option></select></div>
+        <label class="library-folders-first"><input id="library-folders-first" type="checkbox" checked />Pastas primeiro</label>
+        <button id="new-library-folder" type="button"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V4h6l3 3h9v13H3zM12 11v6M9 14h6"/></svg>Nova pasta</button>
+      </div>
+      <div class="library-location"><nav id="library-breadcrumbs" aria-label="Caminho da pasta"></nav></div>
+      <section id="library-import" hidden aria-label="Importação de livros"><div class="library-import-heading"><span id="library-import-title">Importando livros</span><button id="library-import-cancel" type="button" title="Interromper este lote depois do arquivo atual">Cancelar lote</button><button id="library-import-close" type="button" hidden aria-label="Fechar resultado da importação">×</button></div><progress id="library-import-progress" aria-label="Progresso da importação" max="1" value="0"></progress><p id="library-import-status" role="status"></p><ul id="library-import-errors"></ul></section>
+      <div id="library-drop-hint" aria-hidden="true"><span>Solte os livros na biblioteca ou em uma pasta<small>PDF · EPUB · CBZ · CBR</small></span></div>
+      <p id="library-search-status" role="status" hidden></p>
+      <div id="library-books"></div><div id="library-empty"><p>Nenhum livro.</p><p>Abra ou arraste um PDF, EPUB, CBZ ou CBR.</p></div>
+    </section>
+    <dialog id="folder-editor" class="reader-dialog" aria-labelledby="folder-editor-title"><header><h1 id="folder-editor-title">Nova pasta</h1><button id="folder-editor-close" type="button" aria-label="Cancelar">×</button></header><form id="folder-form"><label for="folder-name">Nome da pasta</label><input id="folder-name" type="text" maxlength="100" required autocomplete="off" /><div class="remove-book-actions"><button type="submit">Salvar</button></div></form></dialog>
+    <dialog id="move-book-dialog" class="reader-dialog" aria-labelledby="move-book-title"><header><h1 id="move-book-title">Mover para pasta</h1><button id="move-book-close" type="button" aria-label="Cancelar movimento">×</button></header><p id="move-book-name"></p><form id="move-book-form"><label for="move-book-destination">Destino</label><select id="move-book-destination"></select><p id="move-book-error" role="status"></p><div class="remove-book-actions"><button type="submit">Mover</button></div></form></dialog>
+    <dialog id="remove-folder-dialog" class="reader-dialog" aria-labelledby="remove-folder-title"><h1 id="remove-folder-title">Remover pasta?</h1><p id="remove-folder-name"></p><p id="remove-folder-detail"></p><div class="remove-book-actions"><button id="remove-folder-cancel" type="button">Cancelar</button><button id="remove-folder-confirm" type="button">Remover pasta</button></div></dialog>
+    <dialog id="remove-book-dialog" class="reader-dialog" aria-labelledby="remove-book-title"><h1 id="remove-book-title">Remover livro?</h1><p id="remove-book-name"></p><p>Remove o arquivo salvo, o progresso e os favoritos da biblioteca. O arquivo original e as anotações são preservados.</p><div class="remove-book-actions"><button id="remove-book-cancel" type="button">Cancelar</button><button id="remove-book-confirm" type="button">Remover</button></div></dialog>
+    <dialog id="page-dialog" aria-labelledby="page-dialog-title">
+      <header><h1 id="page-dialog-title">Ir para a página</h1><button id="page-dialog-close" type="button" aria-label="Fechar busca de página">×</button></header>
+      <form id="page-navigation">
+        <label for="page-number">Número da página</label>
+        <div class="page-jump"><input id="page-number" type="number" min="1" step="1" required value="1" /><button type="submit">Ir</button></div>
+        <output id="page-position" for="page-number" aria-live="polite"></output>
+        <p>A capa é a página 1. Enter confirma · Esc fecha.</p>
+      </form>
+    </dialog>
+    <div id="grab-cursor" hidden aria-hidden="true"><svg width="25" height="25" viewBox="0 0 24 24" fill="#242722" stroke="#fff9ed" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V7a2 2 0 0 1 4 0v5-6a2 2 0 0 1 4 0v6-4a2 2 0 0 1 4 0v7c0 4-2 7-6 7h-2c-2 0-3-1-4-3l-4-6a2 2 0 0 1 3-2l1 2Z"/></svg></div>
+    <input id="file" type="file" accept="application/pdf,application/epub+zip,.pdf,.epub,.cbz,.cbr,application/vnd.comicbook+zip,application/vnd.comicbook-rar,application/x-cbz,application/x-cbr" multiple hidden />
+    <div id="notice" role="status" aria-live="polite"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
