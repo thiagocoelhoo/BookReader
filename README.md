@@ -1,4 +1,6 @@
-# BookReader
+# BookReader · vibecoded
+
+> **Aviso:** este projeto foi desenvolvido por *vibe coding*, com código gerado por inteligência artificial. A versão atual **não passou por revisão de código** e deve ser considerada experimental. Pode conter bugs, vulnerabilidades e falhas de persistência de dados. Use por sua conta e risco e mantenha backups dos seus arquivos e anotações.
 
 Leitor de PDF, EPUB, CBZ e CBR com uma interface de livro 3D, disponível na web e como aplicativo desktop. O projeto combina uma experiência de leitura interativa com organização de biblioteca e ferramentas de anotação.
 
