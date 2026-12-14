@@ -13,7 +13,7 @@ export function readLibrary(storage) {
   const folders = (Array.isArray(saved.folders) ? saved.folders : []).filter(folder => {
     if (!folder || typeof folder.id !== 'string' || !folder.id || ids.has(folder.id) || typeof folder.name !== 'string' || !folder.name.trim()) return false;
     ids.add(folder.id); return true;
-  }).map(folder => ({ id: folder.id, name: folder.name.trim().slice(0, 100), parentId: folder.parentId ?? ROOT_FOLDER, createdAt: Number.isFinite(folder.createdAt) ? Math.max(0, folder.createdAt) : 0 }));
+   }).map(folder => ({ id: folder.id, name: folder.name.slice(0, 1000), parentId: folder.parentId ?? ROOT_FOLDER, createdAt: Number.isFinite(folder.createdAt) ? Math.max(0, folder.createdAt) : 0, missingOnDisk: folder.missingOnDisk === true }));
   for (const folder of folders) {
     if (!ids.has(folder.parentId) || !canMoveFolder(folders, folder.id, folder.parentId)) folder.parentId = ROOT_FOLDER;
   }

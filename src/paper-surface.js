@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { storage } from './storage.js';
 
 const KEY = 'entre-paginas:paper-material:v1';
 const defaults = Object.freeze({ texture: 'fine', color: '#ffffff', gloss: .07, grain: .25, specularInfluence: .7, roughnessInfluence: .45, covers: false });
@@ -82,7 +83,7 @@ reflectedLight.indirectSpecular *= 1.0 - paperInk * paperSpecularInfluence;`);
 export class PaperSurface {
   constructor() {
     let saved;
-    try { saved = JSON.parse(localStorage.getItem(KEY)); } catch { /* Keep defaults. */ }
+    try { saved = JSON.parse(storage.getItem(KEY)); } catch { /* Keep defaults. */ }
     this.preferences = {
       texture: ['smooth', 'fine', 'fiber', 'recycled'].includes(saved?.texture) ? saved.texture : defaults.texture,
       color: /^#[0-9a-f]{6}$/i.test(saved?.color ?? '') ? saved.color : defaults.color,
@@ -100,7 +101,7 @@ export class PaperSurface {
     $('#page-paper-covers').onchange = event => { this.preferences.covers = event.target.checked; this.changed(); };
     $('#page-paper-reset').onclick = () => this.reset();
   }
-  save() { try { localStorage.setItem(KEY, JSON.stringify(this.preferences)); } catch { /* Material stays usable in this session. */ } }
+  save() { try { storage.setItem(KEY, JSON.stringify(this.preferences)); } catch { /* Material stays usable in this session. */ } }
   changed() { this.revision++; this.save(); this.syncUI(); }
   rebuild() {
     const kind = this.preferences.texture;

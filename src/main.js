@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { storage } from './storage.js';
 import { Book } from './book.js';
 import { demo, openPDF } from './pages.js';
 import { defaults, storageKey, readPreferences, backgroundTextColors } from './preferences.js';
@@ -33,6 +34,7 @@ function inform(message, duration = 4500) {
   clearTimeout(noticeTimeout);
   if (duration) noticeTimeout = setTimeout(() => notice.classList.remove('visible'), duration);
 }
+window.addEventListener('storage-error', event => inform(event.detail, 0));
 
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }); }
@@ -65,14 +67,14 @@ const paperSurface = new PaperSurface();
 
 // Storage may be unavailable (private mode or a blocked origin).
 let preferences;
-try { preferences = readPreferences(localStorage); } catch { preferences = { ...defaults }; }
+try { preferences = readPreferences(storage); } catch { preferences = { ...defaults }; }
 const backgroundInput = document.querySelector('#background-color');
 const lightInput = document.querySelector('#light-color');
 const intensityInput = document.querySelector('#light-intensity');
 const intensityValue = document.querySelector('#intensity-value');
 const transparencyKey = 'entre-paginas:window-transparency:v1';
 let transparency;
-try { transparency = JSON.parse(localStorage.getItem(transparencyKey)); } catch { /* Use an opaque background by default. */ }
+try { transparency = JSON.parse(storage.getItem(transparencyKey)); } catch { /* Use an opaque background by default. */ }
 transparency = { enabled: transparency?.enabled === true, opacity: Number.isFinite(transparency?.opacity) ? Math.max(0, Math.min(1, transparency.opacity)) : 0 };
 function applyWindowTransparency() {
   const active = Boolean(window.desktop) && transparency.enabled;
@@ -91,7 +93,7 @@ function applyWindowTransparency() {
 }
 function saveWindowTransparency() {
   applyWindowTransparency();
-  try { localStorage.setItem(transparencyKey, JSON.stringify(transparency)); } catch { /* Keep the choice for this session. */ }
+  try { storage.setItem(transparencyKey, JSON.stringify(transparency)); } catch { /* Keep the choice for this session. */ }
 }
 document.querySelector('#window-transparent').onchange = event => { transparency.enabled = event.target.checked; saveWindowTransparency(); };
 document.querySelector('#window-background-opacity').oninput = event => { transparency.opacity = Number(event.target.value) / 100; saveWindowTransparency(); };
@@ -119,7 +121,7 @@ function applyPreferences() {
 }
 function savePreferences() {
   applyPreferences();
-  try { localStorage.setItem(storageKey, JSON.stringify(preferences)); } catch { /* Still works without persistence. */ }
+  try { storage.setItem(storageKey, JSON.stringify(preferences)); } catch { /* Still works without persistence. */ }
 }
 backgroundInput.addEventListener('input', () => { preferences.background = backgroundInput.value; savePreferences(); });
 lightInput.addEventListener('input', () => { preferences.light = lightInput.value; savePreferences(); });
@@ -170,7 +172,7 @@ settingsToggle.addEventListener('click', () => setSettings(settingsPanel.hidden)
 document.querySelector('#settings-close').addEventListener('click', () => { setSettings(false); settingsToggle.focus(); });
 
 let viewMode = 'spread';
-try { if (localStorage.getItem('entre-paginas:page-layout:v1') === 'single') viewMode = 'single'; } catch { /* Use the default layout. */ }
+try { if (storage.getItem('entre-paginas:page-layout:v1') === 'single') viewMode = 'single'; } catch { /* Use the default layout. */ }
 let book = new Book(demo(), inform, { viewMode }); scene.add(book.group);
 function syncEPUBSettings() {
   document.querySelector('#open-epub-typography').hidden = book.source.kind !== 'epub';
@@ -214,6 +216,7 @@ document.querySelector('#epub-apply').onclick = async () => {
     const { openEPUB } = await import('./epub.js');
     source = await openEPUB(previous.source.file, ({ done, total }) => inform(`Repaginando capítulos… ${done}/${total}`, 0), values);
     source.documentId = previous.source.documentId;
+    await storage.loadDocument(source.documentId + source.annotationSuffix);
     const page = source.pageForLocation(location);
     await source.get(page - 1);
     next = new Book(source, inform, { viewMode }); next.goToPage(page, false);
@@ -255,7 +258,7 @@ function setViewMode(mode, focusScene = true) {
   postIts.clear(); postIts.group.position.copy(book.group.position);
   reading.cardState = ''; reading.lastVisible = ''; reading.syncDecorations(); reading.refreshVisibleMatches(); reading.renderCards();
   rig.reset(); resize(); lastPageState = null; syncNavigationUI(); syncViewModeControls();
-  try { localStorage.setItem('entre-paginas:page-layout:v1', viewMode); } catch { /* Layout stays usable without storage. */ }
+  try { storage.setItem('entre-paginas:page-layout:v1', viewMode); } catch { /* Layout stays usable without storage. */ }
   (focusScene ? container : document.querySelector('#reader-view-mode')).focus({ preventScroll: true });
 }
 const devCard = document.querySelector('#dev-card');
@@ -350,15 +353,17 @@ async function load(file, resumePage) {
   let finish; currentLoad = new Promise(resolve => { finish = resolve; });
   let source;
   try {
+    await library.ready;
     source = await openSource(file, ({ done, total }) => inform(`${epub ? 'Paginando capítulos' : 'Indexando imagens'}… ${done}/${total}`, 0));
     await source.get(0);
     const documentId = await fileFingerprint(file);
     source.documentId = documentId;
+    const savedPage = await library.add(documentId, file, source);
+    await storage.loadDocument(documentId + (source.annotationSuffix ?? ''));
     const next = new Book(source, inform, { viewMode });
     scene.remove(book.group); book.dispose(); book = next; scene.add(book.group);
     reading.setDocument(documentId + (source.annotationSuffix ?? ''));
     syncEPUBSettings();
-    const savedPage = await library.add(documentId, file, source);
     book.goToPage(Math.max(1, Math.min(source.count, resumePage ?? savedPage ?? 1)), false);
     rig.reset(); resize(); lastPageState = null; syncNavigationUI(); notice.classList.remove('visible');
     document.title = `${file.name.replace(/\.(pdf|epub|cbz|cbr)$/i, '')} — BookReader`;
@@ -374,6 +379,7 @@ function importFiles(files, destination = library.currentFolder) {
     importing = true;
     try {
       await currentLoad;
+      await library.ready;
       if (reading.hasUnsavedDraft) { inform('Salve ou cancele o comentário antes de importar livros.'); return; }
       const accepted = selected.filter(supportedBook), ignored = selected.length - accepted.length;
       if (!accepted.length) { inform('Selecione arquivos PDF, EPUB, CBZ ou CBR.'); return; }
@@ -642,7 +648,7 @@ container.addEventListener('wheel', e => {
 let previous = performance.now();
 reading = new ReadingUI({ container, getBook: () => book, hitPage, brushDiameter, inform, postIts, layout: resize, stopInteraction() { stopFlipping(); cancelPointer(); book.navigation.stop(); closePageJump(); setSettings(false); } });
 reading.setDocument('demo-v1');
-library = new Library({ open: load, pick: pickBook, inform, importFiles,
+library = new Library({ open: load, pick: pickBook, inform, importFiles, inspect: file => openSource(file), busy: () => loading || importing || !document.body.classList.contains('library-visible'),
   beforeHome() {
     if (reading.hasUnsavedDraft) { inform('Salve ou cancele o comentário antes de voltar à biblioteca.'); return false; }
     reading.popover.hide(); pressed.clear(); reading.hooks.stopInteraction(); reading.closeSearch(); reading.closeEditor(); return true;

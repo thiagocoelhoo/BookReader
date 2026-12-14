@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { storage } from './storage.js';
 import { imageDimensions } from './image-dimensions.js';
 
 const $ = selector => document.querySelector(selector);
@@ -59,7 +60,7 @@ export class TableSurface {
     this.floor = floor; this.renderer = renderer; this.inform = inform; this.background = floor.material.color.clone();
     this.patterns = new Map(); this.generation = 0; this.selectionVersion = 0;
     let saved;
-    try { saved = JSON.parse(localStorage.getItem(KEY)); } catch { /* Defaults remain usable. */ }
+    try { saved = JSON.parse(storage.getItem(KEY)); } catch { /* Defaults remain usable. */ }
     this.preferences = { enabled: saved?.enabled === true, kind: kinds.includes(saved?.kind) ? saved.kind : 'wood', scale: Number.isFinite(saved?.scale) ? Math.max(.25, Math.min(3, saved.scale)) : 1 };
     for (const button of document.querySelectorAll('[data-table-texture]')) {
       const kind = button.dataset.tableTexture;
@@ -78,7 +79,7 @@ export class TableSurface {
     this.apply(); void this.restore();
   }
   save() {
-    try { localStorage.setItem(KEY, JSON.stringify(this.preferences)); } catch { this.inform('Não foi possível salvar a configuração da textura.'); }
+    try { storage.setItem(KEY, JSON.stringify(this.preferences)); } catch { this.inform('Não foi possível salvar a configuração da textura.'); }
   }
   writeImage(operation, generation) {
     const task = (this.storageQueue ?? Promise.resolve()).catch(() => {}).then(() => {

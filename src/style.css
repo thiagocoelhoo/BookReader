@@ -363,6 +363,10 @@ app-color-picker { display: inline-block; flex-shrink: 0; }
 #epub-typography input[type="range"] { width: 100%; }
 #epub-typography select { max-width: 160px; padding: 6px; border: 1px solid var(--ui-border); border-radius: 6px; font: inherit; }
 #epub-typography output { font-variant-numeric: tabular-nums; }
+#open-library-folder { padding: 8px 12px; border: 1px solid var(--ui-border); border-radius: 7px; background: transparent; }
+#open-library-folder:hover { background: var(--ui-hover); }
+#open-library-folder[hidden] { display: none; }
+#library-storage-status { color: var(--app-muted); font-size: 12px; overflow-wrap: anywhere; }
 #settings-search:focus, .settings-search:focus-within { border-color: var(--app-ink); }
 #settings-panel .settings-search { background: color-mix(in srgb, var(--app-ink) 4%, transparent); }
 #settings-panel .settings-search svg { color: var(--app-muted); }

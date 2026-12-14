@@ -1,4 +1,5 @@
 import { closeColorPicker } from './color-picker.js';
+import { storage } from './storage.js';
 
 const KEY = 'entre-paginas:settings-sections:v1';
 const fold = text => String(text).normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
@@ -8,7 +9,7 @@ export class SettingsSidebar {
     this.panel = panel; this.sections = [...panel.querySelectorAll('[data-settings-section]')];
     this.search = panel.querySelector('#settings-search'); this.status = panel.querySelector('#settings-search-status');
     this.states = {};
-    try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && typeof saved === 'object' && !Array.isArray(saved)) this.states = saved; } catch { /* Defaults remain usable. */ }
+    try { const saved = JSON.parse(storage.getItem(KEY)); if (saved && typeof saved === 'object' && !Array.isArray(saved)) this.states = saved; } catch { /* Defaults remain usable. */ }
     for (const section of this.sections) {
       const id = section.dataset.settingsSection;
       if (typeof this.states[id] === 'boolean') section.open = this.states[id];
@@ -16,7 +17,7 @@ export class SettingsSidebar {
         if (!section.open) closeColorPicker();
         if (!this.search.value.trim()) {
           this.states[id] = section.open;
-          try { localStorage.setItem(KEY, JSON.stringify(this.states)); } catch { /* Session-only expansion. */ }
+          try { storage.setItem(KEY, JSON.stringify(this.states)); } catch { /* Session-only expansion. */ }
         }
       });
     }

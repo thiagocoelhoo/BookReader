@@ -1,6 +1,8 @@
 import { LibraryCovers } from './library-covers.js';
 import { LIBRARY_KEY, ROOT_FOLDER, readLibrary, folderId, folderTrail, insideFolder, canMoveFolder, validFolderName } from './library-folders.js';
 import { SORT_MODES, sortLibraryEntries } from './library-sort.js';
+import { storage } from './storage.js';
+import { getStoredBook, putStoredBook, hasStoredBook, deleteStoredBook, migrateStoredBook } from './book-storage.js';
 
 const DRAG_TYPE = 'application/x-entre-paginas-library';
 const icons = {
@@ -10,41 +12,30 @@ const icons = {
   folder: '<path d="M3 7V4h6l3 3h9v13H3z"/>',
 };
 const svg = icon => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[icon]}</svg>`;
-function database() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('entre-paginas-library', 1);
-    request.onupgradeneeded = () => request.result.createObjectStore('files');
-    request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
-  });
-}
-async function fileStore(mode, run) {
-  const db = await database();
-  try { return await new Promise((resolve, reject) => {
-    const tx = db.transaction('files', mode), request = run(tx.objectStore('files'));
-    tx.oncomplete = () => resolve(request.result); tx.onerror = tx.onabort = () => reject(tx.error);
-  }); } finally { db.close(); }
-}
 export class Library {
-  constructor({ open, pick, demo, beforeHome, inform, importFiles }) {
-    Object.assign(this, { open, pick, demo, beforeHome, inform, importFiles }); this.active = null; this.lastSaved = '';
+  constructor({ open, pick, demo, beforeHome, inform, importFiles, inspect, busy }) {
+    Object.assign(this, { open, pick, demo, beforeHome, inform, importFiles, inspect, busy }); this.active = null; this.lastSaved = '';
+    this.saving = 0; this.migrating = true;
+    window.addEventListener('library-disk-change', event => { this.pendingExternal = event.detail; this.scheduleDiskChange(); });
+    window.addEventListener('library-watch-error', event => this.inform(event.detail, 10000));
     this.covers = new LibraryCovers(document.querySelector('#library')); this.pendingFiles = new Map();
     let saved;
-    try { saved = readLibrary(localStorage); } catch { saved = { books: [], folders: [] }; }
+    try { saved = readLibrary(storage); } catch { saved = { books: [], folders: [] }; }
     this.items = saved.books; this.folders = saved.folders; this.currentFolder = ROOT_FOLDER;
     for (const book of this.items) if (!Number.isFinite(book.addedAt)) book.addedAt = Number.isFinite(book.lastOpened) ? book.lastOpened : 0;
     let sorting;
-    try { sorting = JSON.parse(localStorage.getItem('entre-paginas:library-sort')); } catch { /* Use defaults. */ }
+    try { sorting = JSON.parse(storage.getItem('entre-paginas:library-sort')); } catch { /* Use defaults. */ }
     this.sortMode = SORT_MODES.has(sorting?.mode) ? sorting.mode : 'recent'; this.foldersFirst = sorting?.foldersFirst !== false;
     const order = document.querySelector('#library-sort'), first = document.querySelector('#library-folders-first');
     order.value = this.sortMode; first.checked = this.foldersFirst;
     const sortChanged = () => {
       this.sortMode = order.value; this.foldersFirst = first.checked;
-      try { localStorage.setItem('entre-paginas:library-sort', JSON.stringify({ mode: this.sortMode, foldersFirst: this.foldersFirst })); } catch { /* Sorting still works. */ }
+      try { storage.setItem('entre-paginas:library-sort', JSON.stringify({ mode: this.sortMode, foldersFirst: this.foldersFirst })); } catch { /* Sorting still works. */ }
       this.applySort();
       this.revealItems();
     };
     order.onchange = first.onchange = sortChanged;
-    try { const id = localStorage.getItem('entre-paginas:last-folder'); if (this.folders.some(folder => folder.id === id)) this.currentFolder = id; } catch { /* Start at root. */ }
+    try { const id = storage.getItem('entre-paginas:last-folder'); if (this.folders.some(folder => folder.id === id)) this.currentFolder = id; } catch { /* Start at root. */ }
     document.querySelector('#library-demo').onclick = () => { this.active = null; this.hasReader = true; demo(); this.hide(); };
     document.querySelector('#open-library').onclick = () => this.show();
     document.querySelector('#library-resume').onclick = () => this.hide();
@@ -71,27 +62,39 @@ export class Library {
     addEventListener('dragend', () => this.clearFileDrag());
     addEventListener('blur', () => this.clearFileDrag());
     document.querySelector('#new-library-folder').onclick = () => this.editFolder();
+    const diskFolder = document.querySelector('#open-library-folder');
+    diskFolder.hidden = !window.desktop?.data;
+    diskFolder.onclick = async () => { try { await window.desktop.data.openFolder(); } catch (error) { this.inform(`Não foi possível abrir a pasta: ${error.message}`); } };
     document.querySelector('#folder-editor-close').onclick = () => document.querySelector('#folder-editor').close();
     document.querySelector('#folder-name').oninput = event => event.target.setCustomValidity('');
-    document.querySelector('#folder-form').onsubmit = event => {
+    document.querySelector('#folder-form').onsubmit = async event => {
       event.preventDefault();
       const input = document.querySelector('#folder-name'), parentId = this.editingFolder ? this.editingFolder.parentId : this.currentFolder;
       const error = validFolderName(this.folders, input.value, parentId, this.editingFolder?.id);
       if (error) { input.setCustomValidity(error); input.reportValidity(); return; }
+      await this.ready;
+      if (this.organizing) return;
+      const previous = this.snapshot(); this.organizing = true;
       if (this.editingFolder) this.editingFolder.name = input.value.trim();
       else this.folders.push({ id: folderId(), name: input.value.trim(), parentId, createdAt: Date.now() });
-      this.save(); document.querySelector('#folder-editor').close(); this.render();
+      const saved = await this.save();
+      if (!saved) this.rollback(previous);
+      this.organizing = false;
+      if (saved) document.querySelector('#folder-editor').close(); this.render();
     };
     document.querySelector('#move-book-close').onclick = () => document.querySelector('#move-book-dialog').close();
-    document.querySelector('#move-book-form').onsubmit = event => {
+    document.querySelector('#move-book-form').onsubmit = async event => {
       event.preventDefault();
-      const result = this.moveEntry(this.moving, document.querySelector('#move-book-destination').value || ROOT_FOLDER);
+      const result = await this.moveEntry(this.moving, document.querySelector('#move-book-destination').value || ROOT_FOLDER);
       if (!result) return;
       document.querySelector('#move-book-dialog').close();
     };
     document.querySelector('#remove-folder-cancel').onclick = () => document.querySelector('#remove-folder-dialog').close();
-    document.querySelector('#remove-folder-confirm').onclick = () => {
+    document.querySelector('#remove-folder-confirm').onclick = async () => {
+      await this.ready;
+      if (this.organizing) return;
       const folder = this.removingFolder; if (!folder) return;
+      const previous = this.snapshot(); this.organizing = true;
       for (const book of this.items) if (book.folderId === folder.id) book.folderId = folder.parentId;
       // Reparent, do not recursively delete the contents of a folder.
       const children = this.folders.filter(child => child.parentId === folder.id);
@@ -102,17 +105,26 @@ export class Library {
         while (validFolderName(this.folders, child.name, child.parentId, child.id)) child.name = `${base.slice(0, 90)} (${suffix++})`;
       }
       if (this.currentFolder === folder.id) this.currentFolder = folder.parentId;
-      this.save(); this.saveLocation(); document.querySelector('#remove-folder-dialog').close(); this.render();
+      if (!await this.save()) this.rollback(previous);
+      this.organizing = false;
+      this.saveLocation(); document.querySelector('#remove-folder-dialog').close(); this.render();
     };
     const removal = document.querySelector('#remove-book-dialog');
+    if (window.desktop?.data) document.querySelector('#remove-book-storage-detail').textContent = 'Remove o progresso e os favoritos da biblioteca e move a cópia gerenciada para a lixeira da pasta de dados do aplicativo. O arquivo original e as anotações são preservados.';
     document.querySelector('#remove-book-cancel').onclick = () => removal.close();
     document.querySelector('#remove-book-confirm').onclick = async () => {
       const item = this.removing; if (!item) return;
+      await this.ready;
+      if (this.organizing) return;
+      this.organizing = true;
+      await this.pendingFiles.get(item.id);
+      const previous = this.snapshot();
       removal.close(); this.removing = null;
       this.items = this.items.filter(entry => entry.id !== item.id);
       if (this.active?.id === item.id) this.active = null;
-      this.save(); this.render();
-      try { await this.pendingFiles.get(item.id); await fileStore('readwrite', store => store.delete(item.id)); }
+      if (!await this.save()) { this.rollback(previous); this.organizing = false; this.render(); return; }
+      this.organizing = false; this.render();
+      try { await deleteStoredBook(item.id); }
       catch { this.inform('Histórico removido. Não foi possível remover a cópia do arquivo do armazenamento.'); }
     };
     document.querySelector('#toggle-bookmark').onclick = () => {
@@ -121,13 +133,94 @@ export class Library {
     };
     this.render();
     this.covers.dirty = true;
+    this.ready = this.migrateFiles();
   }
-  save() {
+  snapshot() { return structuredClone({ books: this.items, folders: this.folders, active: this.active?.id, currentFolder: this.currentFolder }); }
+  rollback(previous) { this.items = previous.books; this.folders = previous.folders; this.active = this.items.find(item => item.id === previous.active) ?? null; this.currentFolder = previous.currentFolder; }
+  scheduleDiskChange() {
+    if (this.diskChangeTimer) return;
+    this.diskChangeTimer = setTimeout(() => { this.diskChangeTimer = null; this.flushDiskChange(); }, 150);
+  }
+  flushDiskChange() {
+    if (!this.pendingExternal) return;
+    if (this.organizing || this.saving || this.migrating || this.pendingFiles.size) { this.scheduleDiskChange(); return; }
+    const update = this.pendingExternal; this.pendingExternal = null;
+    const activeId = this.active?.id;
+    const saved = readLibrary({ getItem: () => JSON.stringify(update) });
+    this.items = saved.books; this.folders = saved.folders;
+    this.active = this.items.find(item => item.id === activeId) ?? null;
+    this.lastSaved = '';
+    if (this.currentFolder && !this.folders.some(folder => folder.id === this.currentFolder)) { this.currentFolder = ROOT_FOLDER; this.saveLocation(); }
+    this.renderBookmarkMenu(); this.render();
+    this.scheduleIndexing();
+  }
+  scheduleIndexing() {
+    if (!this.inspect || !window.desktop?.data || this.indexTimer || this.indexing) return;
+    if (!this.items.some(item => item.needsIndex && item.available && !item.pendingOnDisk && !item.missingOnDisk)) return;
+    this.indexTimer = setTimeout(() => { this.indexTimer = null; void this.indexExternal(); }, 1500);
+  }
+  async indexExternal() {
+    if (this.organizing || this.migrating || this.saving || this.pendingFiles.size || this.busy?.()) { this.scheduleIndexing(); return; }
+    this.flushDiskChange();
+    const item = this.items.find(entry => entry.needsIndex && entry.available && !entry.pendingOnDisk && !entry.missingOnDisk);
+    if (!item) return;
+    this.indexing = true;
+    let source, result, error;
     try {
-      localStorage.setItem(LIBRARY_KEY, JSON.stringify({ books: this.items, folders: this.folders }));
+      const file = await getStoredBook(item.id, item.name);
+      if (!file) throw new Error('Arquivo indisponível.');
+      source = await this.inspect(file);
+      const map = await source.get(0), image = map.image;
+      const canvas = document.createElement('canvas'); canvas.width = 180; canvas.height = Math.round(180 / source.ratio);
+      const context = canvas.getContext('2d');
+      if (!map.flipY) { context.translate(0, canvas.height); context.scale(1, -1); }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      result = { count: source.count, cover: canvas.toDataURL('image/jpeg', .7) };
+    } catch (failure) { error = failure.message || 'Formato não suportado.'; }
+    finally {
+      try { await source?.dispose(); } catch (failure) { console.error('Falha ao liberar a indexação:', failure); }
+      this.indexing = false;
+    }
+    this.flushDiskChange();
+    const current = this.items.find(entry => entry.id === item.id);
+    if (current?.available && !current.pendingOnDisk && !current.missingOnDisk && !this.organizing && !this.busy?.()) {
+      Object.assign(current, result ?? { indexError: error }); current.needsIndex = false;
+      if (result) delete current.indexError;
+      await this.save(); this.render();
+    }
+    this.scheduleIndexing();
+  }
+  async migrateFiles() {
+    if (!window.desktop?.data) { this.migrating = false; return; }
+    const status = document.querySelector('#library-storage-status');
+    status.hidden = !this.items.length;
+    let failed = 0;
+    for (const [index, item] of this.items.entries()) {
+      if (item.missingOnDisk || item.pendingOnDisk) continue;
+      status.textContent = `Preparando arquivos no disco… ${index + 1}/${this.items.length} · ${item.name}`;
+      try { item.available = await migrateStoredBook(item.id); delete item.migrationPending; }
+      catch (error) { item.migrationPending = true; failed++; console.error('Falha ao migrar livro:', item.name, error); }
+    }
+    await this.save();
+    status.hidden = !failed;
+    if (failed) status.textContent = `${failed} livros com falha na migração. Os originais foram preservados; tente novamente após reiniciar.`;
+    if (failed) this.inform(`${failed} livros não puderam ser migrados. As cópias antigas foram preservadas; a migração será tentada novamente ao abrir o app.`, 10000);
+    this.migrating = false;
+    try { storage.acceptLibrary(await window.desktop.data.watch()); }
+    catch (error) { this.inform(`Não foi possível iniciar o monitoramento: ${error.message}`, 10000); }
+    this.flushDiskChange(); this.scheduleIndexing();
+  }
+  async save() {
+    this.saving++;
+    try {
+      if (this.pendingExternal) throw new Error('LIBRARY_CONFLICT: A biblioteca mudou no disco. Aguarde a atualização e tente novamente.');
+      await storage.setItem(LIBRARY_KEY, JSON.stringify({ books: this.items, folders: this.folders }));
       // Retire the old metadata only after the complete replacement was saved.
-      localStorage.removeItem('entre-paginas:library:v1');
-    } catch { this.inform('Não foi possível salvar a biblioteca. As alterações ficam apenas nesta sessão.'); }
+      await storage.removeItem('entre-paginas:library:v1');
+      return true;
+    } catch (error) {
+      this.inform(String(error.message).includes('LIBRARY_CONFLICT') ? 'A biblioteca mudou no disco. Aguarde a atualização e tente novamente.' : 'Não foi possível salvar a biblioteca no disco. Seus dados antigos foram preservados. Reinicie o aplicativo antes de tentar novamente.', 10000); return false;
+    } finally { this.saving--; if (this.pendingExternal) this.scheduleDiskChange(); }
   }
   show() {
     if (this.beforeHome() === false) return;
@@ -165,10 +258,16 @@ export class Library {
     document.body.classList.remove('library-visible'); document.querySelector('#bookmark-pages').hidden = true; document.querySelector('#scene').focus();
   }
   async add(id, file, source, { activate = true, folderId = this.currentFolder } = {}) {
+    await this.ready;
+    this.flushDiskChange();
+    if (this.organizing) throw new Error('Aguarde a organização da biblioteca terminar.');
     if (folderId != null && !this.folders.some(folder => folder.id === folderId)) folderId = ROOT_FOLDER;
     let item = this.items.find(item => item.id === id);
+    const previous = this.snapshot();
     if (!item) { item = { id, name: file.name, page: 1, bookmarks: [], count: source.count, folderId, addedAt: Date.now(), lastReadAt: 0 }; this.items.push(item); }
-    item.name = file.name; item.lastOpened = Date.now(); item.count = source.count;
+    if (!window.desktop?.data) item.name = file.name;
+    item.lastOpened = Date.now(); item.count = source.count;
+    item.missingOnDisk = false; item.pendingOnDisk = false; item.needsIndex = false; delete item.indexError;
     if (activate) { item.lastReadAt = Date.now(); this.active = item; this.hasReader = true; this.lastSaved = ''; }
     try {
       const map = await source.get(0), image = map.image;
@@ -177,9 +276,10 @@ export class Library {
       if (!map.flipY) { c.translate(0, canvas.height); c.scale(1, -1); }
       c.drawImage(image, 0, 0, canvas.width, canvas.height); item.cover = canvas.toDataURL('image/jpeg', .7);
     } catch { /* A neutral cover is usable if a source cannot be copied. */ }
-    this.save(); if (activate) this.hide();
+    if (!await this.save()) { this.rollback(previous); throw new Error('Não foi possível salvar os dados do livro.'); }
+    if (activate) this.hide();
     // Do not block opening on a potentially large IndexedDB copy.
-    const pending = fileStore('readwrite', store => store.put(file, id)).then(() => { item.available = true; this.save(); }).catch(() => {
+    const pending = putStoredBook(id, file).then(() => { item.available = true; this.save(); }).catch(() => {
       item.available = false; this.save(); if (activate) this.inform('Sem espaço para guardar o arquivo. O histórico fica salvo; para reabrir, selecione o arquivo novamente.');
     });
     this.pendingFiles.set(id, pending);
@@ -188,11 +288,17 @@ export class Library {
     return item.page;
   }
   async hasStoredFile(id) {
-    try { return (await fileStore('readonly', store => store.getKey(id))) != null; } catch { return false; }
+    try { return await hasStoredBook(id); } catch { return false; }
   }
   async restoreFile(id, file) {
+    await this.ready; this.flushDiskChange();
+    if (this.organizing || this.pendingExternal) return false;
     const item = this.items.find(item => item.id === id); if (!item) return false;
-    try { await fileStore('readwrite', store => store.put(file, id)); item.available = true; this.save(); return true; }
+    try {
+      item.missingOnDisk = false; item.pendingOnDisk = false;
+      if (!await this.save()) return false;
+      await putStoredBook(id, file); item.available = true; await this.save(); return true;
+    }
     catch { item.available = false; this.save(); return false; }
   }
   update(page, pages = [page]) {
@@ -217,7 +323,7 @@ export class Library {
       button.onclick = () => this.toggleBookmark(page); panel.append(button);
     }
   }
-  saveLocation() { try { localStorage.setItem('entre-paginas:last-folder', this.currentFolder ?? ''); } catch { /* Navigation still works. */ } }
+  saveLocation() { try { storage.setItem('entre-paginas:last-folder', this.currentFolder ?? ''); } catch { /* Navigation still works. */ } }
   navigate(id) {
     if (id != null && !this.folders.some(folder => folder.id === id)) return;
     this.currentFolder = id; this.saveLocation(); document.querySelector('#library-search').value = '';
@@ -248,7 +354,9 @@ export class Library {
     select.value = (entry.kind === 'folder' ? item.parentId : item.folderId) ?? '';
     document.querySelector('#move-book-dialog').showModal(); select.focus();
   }
-  moveEntry(entry, destination) {
+  async moveEntry(entry, destination) {
+    await this.ready;
+    if (this.organizing) return false;
     if (!entry || (destination != null && !this.folders.some(folder => folder.id === destination))) return false;
     const item = (entry.kind === 'folder' ? this.folders : this.items).find(item => item.id === entry.id); if (!item) return false;
     let error = '';
@@ -261,8 +369,11 @@ export class Library {
       else this.inform(error);
       return false;
     }
+    const previous = this.snapshot(); this.organizing = true;
     if (entry.kind === 'folder') item.parentId = destination; else item.folderId = destination;
-    this.save(); this.render(); this.inform(`Movido para ${this.folderPath(destination)}.`, 2000); return true;
+    const saved = await this.save(); if (!saved) this.rollback(previous);
+    this.organizing = false; this.render();
+    if (saved) this.inform(`Movido para ${this.folderPath(destination)}.`, 2000); return saved;
   }
   dragSource(button, entry) {
     button.draggable = true;
@@ -322,7 +433,7 @@ export class Library {
       document.querySelector('#remove-folder-dialog').showModal(); document.querySelector('#remove-folder-cancel').focus();
     }); remove.classList.add('library-forget'); heading.append(name, rename, remove);
     const count = document.createElement('p'), books = this.items.filter(book => book.folderId === folder.id).length, folders = this.folders.filter(child => child.parentId === folder.id).length;
-    count.textContent = `${books} ${books === 1 ? 'livro' : 'livros'}${folders ? ` · ${folders} ${folders === 1 ? 'pasta' : 'pastas'}` : ''}`;
+    count.textContent = `${folder.missingOnDisk ? 'Pasta ausente · ' : ''}${books} ${books === 1 ? 'livro' : 'livros'}${folders ? ` · ${folders} ${folders === 1 ? 'pasta' : 'pastas'}` : ''}`;
     const location = document.createElement('p'); location.className = 'library-folder-path'; location.textContent = this.folderPath(folder.parentId); location.hidden = true;
     const move = this.actionButton('move', `Mover pasta ${folder.name}`, () => this.chooseDestination({ kind: 'folder', id: folder.id })); move.classList.add('library-folder-move');
     card.append(open, heading, count, location, move); grid.append(card);
@@ -342,15 +453,19 @@ export class Library {
       else { const glyph = document.createElement('span'); glyph.textContent = '▤'; open.append(glyph); }
       const resume = async page => {
         try {
-          const file = await fileStore('readonly', store => store.get(item.id));
+          await this.ready;
+          this.flushDiskChange();
+          const current = this.items.find(entry => entry.id === item.id) ?? item;
+          if (current.missingOnDisk || current.pendingOnDisk) { this.inform(current.pendingOnDisk ? 'Aguarde o arquivo terminar de atualizar no disco.' : 'Arquivo não encontrado. Recoloque-o na biblioteca ou selecione uma cópia pelo botão de importar.', 7000); return; }
+          const file = await getStoredBook(current.id, current.name);
           if (!file) { this.inform('Selecione novamente este arquivo; o navegador não guardou sua cópia.'); this.pick(); return; }
           await this.open(new File([file], item.name, { type: file.type }), page);
-        } catch { this.inform('Arquivo indisponível. Selecione-o novamente para restaurar a leitura.'); this.pick(); }
+        } catch { this.inform('Arquivo indisponível ou em atualização. Aguarde a biblioteca atualizar ou selecione-o novamente para restaurar a leitura.'); if (!window.desktop?.data) this.pick(); }
       };
       open.onclick = () => resume(item.page);
       this.dragSource(open, { kind: 'book', id: item.id });
       const title = document.createElement('h2'); title.textContent = item.name.replace(/\.(pdf|epub|cbz|cbr)$/i, '');
-      const progress = document.createElement('p'); progress.textContent = `Continuar na página ${item.page} de ${item.count}`;
+      const progress = document.createElement('p'); progress.textContent = item.pendingOnDisk ? 'Arquivo em atualização…' : item.missingOnDisk ? 'Arquivo não encontrado no disco' : item.needsIndex ? 'Preparando capa e páginas…' : item.indexError ? `Não foi possível indexar: ${item.indexError}` : `Continuar na página ${item.page} de ${item.count}`;
       const bar = document.createElement('progress'); bar.max = item.count; bar.value = item.page;
       bar.setAttribute('aria-label', `Progresso de leitura de ${item.name}`); bar.title = `${Math.round(item.page / item.count * 100)}% lido`;
       const heading = document.createElement('div'); heading.className = 'library-book-heading'; heading.append(title);

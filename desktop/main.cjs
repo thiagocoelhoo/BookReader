@@ -1,17 +1,21 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, screen, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, net, protocol, screen, session, shell } = require('electron');
 const { readFileSync, writeFileSync, mkdirSync } = require('node:fs');
 const { stat } = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { randomUUID } = require('node:crypto');
+const { prepareProfile } = require('./profile.cjs');
+const { DataStore } = require('./data-store.cjs');
+const { LibraryWatcher } = require('./library-watcher.cjs');
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'book-app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }]);
-// Keep the existing Chromium origin and profile: renaming the app must not
-// create an empty library or lose notes, IndexedDB files, or preferences.
-const profile = path.join(app.getPath('appData'), 'Entre páginas');
-mkdirSync(profile, { recursive: true });
-app.setPath('userData', profile);
-app.setPath('sessionData', profile);
+// Keep the old instance-lock location so an older running version cannot
+// write to its profile while we migrate it. Actual data paths are switched
+// to ~/.bookreader after the primary instance acquires this lock below.
+const legacyProfile = path.join(app.getPath('appData'), 'Entre páginas');
+mkdirSync(legacyProfile, { recursive: true, mode: 0o700 });
+app.setPath('userData', legacyProfile);
+app.setPath('sessionData', legacyProfile);
 app.setName('BookReader');
 if (process.platform === 'linux') {
   app.setDesktopName('app.livo.Reader.desktop');
@@ -20,6 +24,8 @@ if (process.platform === 'linux') {
 if (process.platform === 'win32') app.setAppUserModelId('local.entrepaginas.reader');
 
 let window, devServer, devOrigin, rendererReady = false, openingBook = false;
+let dataStore, libraryWatcher;
+let quitRequested = false, quitFinished = false;
 const pendingFiles = [], fileTokens = new Map();
 const extensions = new Set(['.pdf', '.epub', '.cbz', '.cbr']);
 const contentSecurityPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
@@ -141,8 +147,13 @@ async function start() {
     const url = new URL(request.url);
     if (url.host !== 'reader' || !['GET', 'HEAD'].includes(request.method)) return new Response('Não permitido', { status: 403 });
     const token = url.pathname.match(/^\/open\/([a-f0-9-]+)$/)?.[1];
+    const storedBook = url.pathname.match(/^\/library\/([a-zA-Z0-9-]{1,160})$/)?.[1];
     let file;
     if (token) file = fileTokens.get(token);
+    else if (storedBook) {
+      try { file = await dataStore.enqueue(async () => { await libraryWatcher.scan(); return dataStore.bookPath(storedBook); }); }
+      catch { return new Response('Biblioteca em atualização', { status: 503 }); }
+    }
     else {
       if (devOrigin) return new Response('Não encontrado', { status: 404 });
       const root = path.resolve(app.getAppPath(), 'dist');
@@ -155,7 +166,7 @@ async function start() {
     try {
       const response = await net.fetch(pathToFileURL(file).href, { method: request.method });
       const headers = new Headers(response.headers);
-      if (!token) {
+      if (!token && !storedBook) {
         // UnRAR's Emscripten bindings generate functions. Permit this only in
         // the isolated comic worker, never in the page that has the IPC bridge.
         const worker = /^comic-worker-[\w-]+\.js$/.test(path.basename(file));
@@ -182,11 +193,56 @@ async function start() {
   });
   ipcMain.handle('desktop:ready', event => { if (!trustedSender(event)) throw new Error('Origem não permitida'); rendererReady = true; sendNextFile(); });
   ipcMain.handle('desktop:book-finished', event => { if (!trustedSender(event)) throw new Error('Origem não permitida'); fileTokens.clear(); openingBook = false; sendNextFile(); });
+  const storageAction = (name, operation) => ipcMain.handle(`desktop:data:${name}`, (event, ...args) => {
+    if (!trustedSender(event)) throw new Error('Origem não permitida');
+    if (quitRequested) throw new Error('O aplicativo está encerrando.');
+    return dataStore.enqueue(() => operation(...args));
+  });
+  storageAction('load', async () => { if (dataStore.config.watchLibrary) await libraryWatcher.start(); return dataStore.state(); });
+  storageAction('watch', async () => {
+    await libraryWatcher.start();
+    const config = { ...dataStore.config, watchLibrary: true };
+    dataStore.atomic('configuracoes.json', config); dataStore.config = config;
+    return { books: dataStore.library.books, folders: dataStore.library.folders, revision: dataStore.library.revision ?? 0 };
+  });
+  storageAction('get-note', id => dataStore.getNote(id));
+  storageAction('open-folder', async () => { const error = await shell.openPath(dataStore.resolve('biblioteca')); if (error) throw new Error(error); });
+  storageAction('migrate', values => dataStore.importLegacy(values));
+  storageAction('set', async (key, value, revision) => {
+    if (key === 'entre-paginas:library:v2') {
+      await libraryWatcher.scan();
+      if (!Number.isSafeInteger(revision)) throw new Error('Revisão da biblioteca inválida.');
+    }
+    return dataStore.setValue(key, value, revision);
+  });
+  storageAction('has-book', async id => { await libraryWatcher.scan(); return Boolean(dataStore.bookPath(id)); });
+  storageAction('begin-book', (id, size) => dataStore.beginBook(id, size));
+  storageAction('append-book', (token, data) => dataStore.appendBook(token, data));
+  storageAction('finish-book', token => {
+    const upload = dataStore.uploads.get(token);
+    dataStore.finishBook(token);
+    if (upload) libraryWatcher.remember(dataStore.library.paths.books[upload.id], upload.id);
+  });
+  storageAction('abort-book', token => dataStore.abortBook(token));
   installMenu(); createWindow();
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
+  try {
+    const profile = prepareProfile(app.getPath('home'), legacyProfile);
+    app.setPath('userData', profile);
+    app.setPath('sessionData', profile);
+    const dataRoot = !app.isPackaged && process.argv.includes('--dev') ? path.join(path.dirname(profile), 'desenvolvimento') : path.dirname(profile);
+    dataStore = new DataStore(dataRoot);
+    libraryWatcher = new LibraryWatcher(dataStore, update => {
+      if (window && !window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send('desktop:library-changed', update);
+    });
+  } catch (error) {
+    dialog.showErrorBox('Não foi possível preparar os dados do aplicativo', error.message);
+    app.exit(1);
+    throw error;
+  }
   const fileFromArgs = (args, cwd = process.cwd()) => {
     const files = args.filter(arg => !arg.startsWith('-') && extensions.has(path.extname(arg).toLowerCase())).map(file => path.resolve(cwd, file));
     if (files.length > 1) enqueueImport(files); else if (files.length) enqueueFile(files[0]);
@@ -201,5 +257,16 @@ else {
   app.whenReady().then(start).catch(error => { dialog.showErrorBox('Não foi possível iniciar', error.message); app.quit(); });
   app.on('activate', () => { if (app.isReady() && !window) createWindow(); });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-  app.on('before-quit', () => { void devServer?.close(); });
+  app.on('before-quit', event => {
+    if (quitFinished) return;
+    event.preventDefault();
+    if (quitRequested) return;
+    quitRequested = true;
+    libraryWatcher?.close();
+    void (async () => {
+      try { await dataStore?.queue; dataStore?.close(); await devServer?.close(); }
+      catch (error) { console.error('Falha ao concluir o armazenamento antes de sair:', error); }
+      finally { quitFinished = true; app.quit(); }
+    })();
+  });
 }

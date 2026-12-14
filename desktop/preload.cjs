@@ -1,6 +1,24 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desktop', {
+  data: {
+    load: () => ipcRenderer.invoke('desktop:data:load'),
+    getNote: id => ipcRenderer.invoke('desktop:data:get-note', id),
+    openFolder: () => ipcRenderer.invoke('desktop:data:open-folder'),
+    migrate: values => ipcRenderer.invoke('desktop:data:migrate', values),
+    set: (key, value, revision) => ipcRenderer.invoke('desktop:data:set', key, value, revision),
+    watch: () => ipcRenderer.invoke('desktop:data:watch'),
+    onLibraryChanged(callback) {
+      const listener = (_event, update) => callback(update);
+      ipcRenderer.on('desktop:library-changed', listener);
+      return () => ipcRenderer.removeListener('desktop:library-changed', listener);
+    },
+    hasBook: id => ipcRenderer.invoke('desktop:data:has-book', id),
+    beginBook: (id, size) => ipcRenderer.invoke('desktop:data:begin-book', id, size),
+    appendBook: (token, data) => ipcRenderer.invoke('desktop:data:append-book', token, data),
+    finishBook: token => ipcRenderer.invoke('desktop:data:finish-book', token),
+    abortBook: token => ipcRenderer.invoke('desktop:data:abort-book', token),
+  },
   openBook: options => ipcRenderer.invoke('desktop:choose-book', { importOnly: options?.importOnly === true }),
   ready: () => ipcRenderer.invoke('desktop:ready'),
   bookFinished: () => ipcRenderer.invoke('desktop:book-finished'),

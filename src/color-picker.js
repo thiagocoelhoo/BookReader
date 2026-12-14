@@ -1,3 +1,5 @@
+import { storage } from './storage.js';
+
 const palette = ['#ffffff', '#f3ead7', '#d8d2c7', '#b6a16a', '#294336', '#242722', '#000000', '#2463ff', '#2983c0', '#3b996d', '#d8ac25', '#d65b83'];
 const clamp = (value, max = 1) => Math.max(0, Math.min(max, value));
 function normalize(value) {
@@ -96,7 +98,7 @@ class ColorPanel {
     this.element.setAttribute('aria-label', `Escolher ${owner.getAttribute('aria-label') || 'cor'}`);
     owner.button.setAttribute('aria-expanded', 'true');
     let recent = [];
-    try { const saved = JSON.parse(localStorage.getItem('livo:recent-colors')); if (Array.isArray(saved)) recent = saved.filter(color => normalize(color)).slice(0, 8); } catch { /* Suggested colors remain available. */ }
+    try { const saved = JSON.parse(storage.getItem('livo:recent-colors')); if (Array.isArray(saved)) recent = saved.filter(color => normalize(color)).slice(0, 8); } catch { /* Suggested colors remain available. */ }
     this.swatches(this.element.querySelector('.app-color-recent'), recent);
     this.element.hidden = false; this.sync(); this.position(); this.plane.focus({ preventScroll: true });
   }
@@ -133,8 +135,8 @@ class ColorPanel {
     if (commit) {
       owner.dispatchEvent(new Event('change', { bubbles: true }));
       try {
-        const saved = JSON.parse(localStorage.getItem('livo:recent-colors'));
-        localStorage.setItem('livo:recent-colors', JSON.stringify([owner.value, ...(Array.isArray(saved) ? saved : [])].filter((color, index, all) => normalize(color) && all.indexOf(color) === index).slice(0, 8)));
+        const saved = JSON.parse(storage.getItem('livo:recent-colors'));
+        storage.setItem('livo:recent-colors', JSON.stringify([owner.value, ...(Array.isArray(saved) ? saved : [])].filter((color, index, all) => normalize(color) && all.indexOf(color) === index).slice(0, 8)));
       } catch { /* Color selection does not require storage. */ }
     }
     if (focus) owner.focus({ preventScroll: true });

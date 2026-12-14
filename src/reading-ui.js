@@ -2,6 +2,7 @@ import { annotationId, cleanAnnotations, cleanRects, readAnnotations, writeAnnot
 import { searchSource, selectionBetween, findInPage } from './text-search.js';
 import { CommentPopover } from './comment-popover.js';
 import { closeColorPicker } from './color-picker.js';
+import { storage } from './storage.js';
 
 const $ = selector => document.querySelector(selector);
 const typing = target => target instanceof Element && !!target.closest('input, textarea, select, [contenteditable="true"]');
@@ -13,7 +14,7 @@ export class ReadingUI {
     this.popover = new CommentPopover(hooks.container);
     hooks.postIts.actions = { edit: item => this.edit(item), remove: item => { this.popover.hide(); this.remove(item.id); } };
     let preferences;
-    try { this.storage = localStorage; } catch { this.storage = null; }
+    this.storage = storage;
     try { preferences = JSON.parse(this.storage?.getItem('entre-paginas:reader-ui:v1') ?? 'null'); } catch { /* Ignore malformed UI preferences. */ }
     this.commentsVisible = preferences?.comments !== false; this.toolsVisible = preferences?.tools !== false;
     hooks.postIts.editingEnabled = this.toolsVisible;
